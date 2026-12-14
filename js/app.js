@@ -97,6 +97,8 @@ const state = {
   records: [],
   filter: 'all',
   selectedRecordId: null,
+  galleryPhotos: [],
+  galleryIndex: 0,
   draft: {
     photoDataUrl: '',
     lat: null,
@@ -127,6 +129,10 @@ const els = {
   detailDrawer: document.getElementById('detailDrawer'),
   detailCategoryPill: document.getElementById('detailCategoryPill'),
   detailPhoto: document.getElementById('detailPhoto'),
+  btnPrevPhoto: document.getElementById('btnPrevPhoto'),
+  btnNextPhoto: document.getElementById('btnNextPhoto'),
+  photoCounter: document.getElementById('photoCounter'),
+  detailThumbStrip: document.getElementById('detailThumbStrip'),
   detailPlaceTitle: document.getElementById('detailPlaceTitle'),
   detailDate: document.getElementById('detailDate'),
   detailFoodBox: document.getElementById('detailFoodBox'),
@@ -268,7 +274,39 @@ function refreshMapAndCounters() {
   mapCtrl.renderRecords(filtered, (rec) => openDetailDrawer(rec));
 }
 
-// ---------- 圖釘詳情抽屜 ----------
+// ---------- 圖釘詳情抽屜（支援單圖與多圖相簿輪播） ----------
+function renderDetailGallery() {
+  const photos = state.galleryPhotos;
+  const total = photos.length;
+  const idx = Math.max(0, Math.min(state.galleryIndex, total - 1));
+  state.galleryIndex = idx;
+
+  els.detailPhoto.src = photos[idx] || '';
+
+  const isMulti = total > 1;
+  els.btnPrevPhoto.classList.toggle('hidden', !isMulti);
+  els.btnNextPhoto.classList.toggle('hidden', !isMulti);
+  els.photoCounter.classList.toggle('hidden', !isMulti);
+  els.detailThumbStrip.classList.toggle('hidden', !isMulti);
+
+  if (isMulti) {
+    els.photoCounter.textContent = `${idx + 1} / ${total}`;
+    els.detailThumbStrip.innerHTML = '';
+    photos.forEach((src, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `thumb-item${i === idx ? ' active' : ''}`;
+      btn.setAttribute('aria-label', `第 ${i + 1} 張照片`);
+      btn.innerHTML = `<img src="${src}" alt="縮圖 ${i + 1}" />`;
+      btn.addEventListener('click', () => {
+        state.galleryIndex = i;
+        renderDetailGallery();
+      });
+      els.detailThumbStrip.appendChild(btn);
+    });
+  }
+}
+
 function openDetailDrawer(rec) {
   state.selectedRecordId = rec.id;
 
@@ -276,7 +314,14 @@ function openDetailDrawer(rec) {
   els.detailCategoryPill.textContent = isFood ? '美食 / 探店' : '風景 / 景點';
   els.detailCategoryPill.className = `category-pill ${isFood ? 'food' : 'scenery'}`;
 
-  els.detailPhoto.src = rec.photoDataUrl || buildSampleIllustration(rec.category, rec.location, '未上傳照片');
+  const photoList =
+    Array.isArray(rec.photos) && rec.photos.length > 0
+      ? rec.photos
+      : [rec.photoDataUrl || buildSampleIllustration(rec.category, rec.location, '未上傳照片')];
+
+  state.galleryPhotos = photoList;
+  state.galleryIndex = 0;
+  renderDetailGallery();
   els.detailPlaceTitle.textContent = rec.shopName ? `${rec.shopName}` : rec.location;
   els.detailDate.textContent = rec.date ? `造訪日期：${rec.date}` : '未填寫日期';
 
@@ -623,6 +668,12 @@ async function handleSaveForm(e) {
     date,
     note,
     photoDataUrl: state.draft.photoDataUrl,
+    photos:
+      existing && Array.isArray(existing.photos) && existing.photos.length > 0 && state.draft.photoDataUrl === existing.photoDataUrl
+        ? existing.photos
+        : state.draft.photoDataUrl
+          ? [state.draft.photoDataUrl]
+          : [],
     lat: state.draft.lat,
     lng: state.draft.lng,
     resolvedAddress: state.draft.resolvedAddress || location || shopName,
@@ -859,6 +910,16 @@ function bindEvents() {
   els.btnCancelPick.addEventListener('click', cancelMapPickMode);
 
   // 詳情抽屜操作
+  els.btnPrevPhoto.addEventListener('click', () => {
+    if (state.galleryPhotos.length <= 1) return;
+    state.galleryIndex = (state.galleryIndex - 1 + state.galleryPhotos.length) % state.galleryPhotos.length;
+    renderDetailGallery();
+  });
+  els.btnNextPhoto.addEventListener('click', () => {
+    if (state.galleryPhotos.length <= 1) return;
+    state.galleryIndex = (state.galleryIndex + 1) % state.galleryPhotos.length;
+    renderDetailGallery();
+  });
   els.btnCloseDrawer.addEventListener('click', closeDetailDrawer);
   els.btnEditRecord.addEventListener('click', () => {
     const rec = state.records.find((r) => r.id === state.selectedRecordId);

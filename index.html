@@ -134,7 +134,11 @@
     <div class="drawer-body">
       <div class="detail-photo-wrap">
         <img id="detailPhoto" src="" alt="足跡照片" />
+        <button type="button" id="btnPrevPhoto" class="photo-nav prev hidden" aria-label="上一張照片">‹</button>
+        <button type="button" id="btnNextPhoto" class="photo-nav next hidden" aria-label="下一張照片">›</button>
+        <span id="photoCounter" class="photo-counter hidden">1 / 1</span>
       </div>
+      <div id="detailThumbStrip" class="thumb-strip hidden" aria-label="照片縮圖列表"></div>
 
       <div class="detail-meta">
         <h2 id="detailPlaceTitle"></h2>
