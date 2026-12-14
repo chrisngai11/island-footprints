@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>島嶼足跡 — 台灣旅行地圖日誌</title>
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="島嶼足跡" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+
+  <!-- 字體：Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- 免費開源地圖函式庫：Leaflet -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+
+  <!-- 免費開源 EXIF GPS 解析庫：exifr -->
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
+
+  <!-- Google Identity Services（官方免費 OAuth 2.0 登入元件） -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- 全螢幕地圖主體 -->
+  <div id="map" aria-label="台灣旅行互動地圖"></div>
+
+  <!-- 左上角浮動控制列：品牌與分類篩選 -->
+  <header class="floating-bar top-left">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10Z"></path>
+          <circle cx="12" cy="11" r="2.2"></circle>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <h1>島嶼足跡</h1>
+        <span id="recordCountBadge" class="count-pill">0 筆足跡</span>
+      </div>
+    </div>
+
+    <nav class="filter-group" aria-label="足跡分類篩選">
+      <button type="button" class="filter-btn active" data-filter="all">全部</button>
+      <button type="button" class="filter-btn" data-filter="scenery">
+        <span class="dot dot-scenery"></span>風景
+      </button>
+      <button type="button" class="filter-btn" data-filter="food">
+        <span class="dot dot-food"></span>美食
+      </button>
+    </nav>
+  </header>
+
+  <!-- 右上角工具列：圖層、台灣視角、備份、Google Drive -->
+  <div class="floating-bar top-right">
+    <button type="button" id="btnResetTaiwan" class="icon-btn" title="回到台灣全圖" aria-label="回到台灣全圖">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M12 3v3M12 18v3M3 12h3M18 12h3"></path>
+      </svg>
+      <span class="btn-label">台灣全圖</span>
+    </button>
+
+    <button type="button" id="btnToggleLayer" class="icon-btn" title="切換地圖風格" aria-label="切換地圖風格">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+        <polyline points="2 12 12 17 22 12"></polyline>
+        <polyline points="2 17 12 22 22 17"></polyline>
+      </svg>
+      <span class="btn-label" id="layerLabel">台灣地圖</span>
+    </button>
+
+    <button type="button" id="btnBackupModal" class="icon-btn" title="本機備份與匯入" aria-label="本機備份與匯入">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span class="btn-label">備份</span>
+    </button>
+
+    <button type="button" id="btnGoogleDrive" class="icon-btn drive-btn" title="Google 帳號與 Drive 同步" aria-label="Google Drive 同步">
+      <span id="driveOnlineDot" class="online-dot hidden" aria-hidden="true"></span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+      </svg>
+      <span class="btn-label" id="driveBtnLabel">雲端同步</span>
+    </button>
+  </div>
+
+  <!-- 地圖選點模式提示條（隱藏，進入手動選點時顯示） -->
+  <div id="pickModeBanner" class="pick-mode-banner hidden" role="status">
+    <span>請點擊地圖上的任意位置（或拖曳圖釘）以精準標記地點</span>
+    <button type="button" id="btnCancelPick" class="btn-secondary btn-sm">返回表單</button>
+  </div>
+
+  <!-- 右下角主操作按鈕：新增足跡 -->
+  <button type="button" id="btnOpenAddModal" class="fab-add" aria-label="新增旅行足跡">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="12" y1="5" x2="12" y2="19"></line>
+      <line x1="5" y1="12" x2="19" y2="12"></line>
+    </svg>
+    <span>新增足跡</span>
+  </button>
+
+  <!-- 點擊圖釘後的詳情抽屜 -->
+  <aside id="detailDrawer" class="detail-drawer hidden" aria-label="足跡詳情">
+    <div class="drawer-header">
+      <span id="detailCategoryPill" class="category-pill">風景</span>
+      <div class="drawer-actions">
+        <button type="button" id="btnEditRecord" class="ghost-btn" title="編輯這筆足跡">編輯</button>
+        <button type="button" id="btnDeleteRecord" class="ghost-btn danger" title="刪除這筆足跡">刪除</button>
+        <button type="button" id="btnCloseDrawer" class="close-btn" aria-label="關閉詳情">✕</button>
+      </div>
+    </div>
+
+    <div class="drawer-body">
+      <div class="detail-photo-wrap">
+        <img id="detailPhoto" src="" alt="足跡照片" />
+      </div>
+
+      <div class="detail-meta">
+        <h2 id="detailPlaceTitle"></h2>
+        <p id="detailDate" class="meta-date"></p>
+      </div>
+
+      <div id="detailFoodBox" class="info-card hidden">
+        <div class="info-row" id="detailShopRow">
+          <span class="info-key">店家名稱</span>
+          <span id="detailShopName" class="info-val"></span>
+        </div>
+        <div class="info-row" id="detailDishRow">
+          <span class="info-key">品嚐美食</span>
+          <span id="detailFoodName" class="info-val"></span>
+        </div>
+      </div>
+
+      <div id="detailAddressRow" class="address-box">
+        <span class="info-key">定位地址 / 區域</span>
+        <p id="detailAddress"></p>
+      </div>
+
+      <div id="detailNoteWrap" class="note-box hidden">
+        <span class="info-key">旅行筆記</span>
+        <p id="detailNote"></p>
+      </div>
+
+      <div class="coord-footer">
+        <span id="detailCoordText"></span>
+        <span id="detailSourceBadge" class="source-badge"></span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 新增 / 編輯足跡彈窗 -->
+  <div id="recordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modalTitle">新增台灣旅行足跡</h2>
+        <button type="button" id="btnCloseModal" class="close-btn" aria-label="關閉視窗">✕</button>
+      </div>
+
+      <form id="recordForm" class="modal-body" novalidate>
+        <input type="hidden" id="editingId" value="" />
+
+        <!-- 步驟一：上傳照片並自動偵測 EXIF 地點 -->
+        <section class="form-section">
+          <label class="section-label" for="photoInput">1. 上傳風景或美食照片（自動讀取照片定位）</label>
+          <div id="photoDropZone" class="photo-dropzone">
+            <input type="file" id="photoInput" accept="image/*" hidden />
+            <div id="photoEmptyState" class="dropzone-placeholder">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+              <p>點擊選擇或拖曳照片到這裡</p>
+              <small>手機拍攝的原圖會自動偵測 GPS 大致地點與拍攝日期</small>
+            </div>
+            <div id="photoPreviewWrap" class="photo-preview-wrap hidden">
+              <img id="photoPreview" src="" alt="預覽照片" />
+              <button type="button" id="btnChangePhoto" class="change-photo-btn">更換照片</button>
+            </div>
+          </div>
+
+          <!-- 自動偵測狀態提示 -->
+          <div id="exifStatus" class="status-banner hidden" role="status"></div>
+        </section>
+
+        <!-- 步驟二：分類與補充資料 -->
+        <section class="form-section">
+          <span class="section-label">2. 這是風景還是美食？</span>
+          <div class="category-toggle">
+            <label class="cat-option">
+              <input type="radio" name="category" value="scenery" checked />
+              <span class="cat-card scenery">
+                <span class="dot dot-scenery"></span>
+                風景 / 景點
+              </span>
+            </label>
+            <label class="cat-option">
+              <input type="radio" name="category" value="food" />
+              <span class="cat-card food">
+                <span class="dot dot-food"></span>
+                美食 / 探店
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section class="form-section grid-2">
+          <div class="field">
+            <label for="inputLocation">去了哪裡（地點 / 區域）*</label>
+            <input type="text" id="inputLocation" placeholder="例：台北大安區、九份老街、台南中西區" required />
+          </div>
+
+          <div class="field">
+            <label for="inputDate">造訪日期</label>
+            <input type="date" id="inputDate" />
+          </div>
+        </section>
+
+        <section id="foodFields" class="form-section grid-2 hidden">
+          <div class="field">
+            <label for="inputShopName">哪家店（店名）</label>
+            <input type="text" id="inputShopName" placeholder="例：鼎泰豐信義店、阿堂鹹粥" />
+          </div>
+          <div class="field">
+            <label for="inputFoodName">吃了什麼</label>
+            <input type="text" id="inputFoodName" placeholder="例：小籠包、排骨蛋炒飯、牛肉湯" />
+          </div>
+        </section>
+
+        <!-- 步驟三：結合補充資料進行更準確定位 -->
+        <section class="form-section locator-section">
+          <div class="locator-head">
+            <span class="section-label">3. 確認圖釘位置（可結合上述資料精準定位）</span>
+            <span id="coordStatusPill" class="coord-pill pending">尚未定位</span>
+          </div>
+
+          <div class="locator-actions">
+            <button type="button" id="btnPreciseSearch" class="btn-primary-soft">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              依輸入的地點 / 店名精準搜尋
+            </button>
+            <button type="button" id="btnPickOnMap" class="btn-secondary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 21s-6-5.686-6-10a6 6 0 1 1 12 0c0 4.314-6 10-6 10Z"></path>
+                <circle cx="12" cy="11" r="2.2"></circle>
+              </svg>
+              在地圖上點選位置
+            </button>
+          </div>
+
+          <!-- 搜尋候選清單 -->
+          <div id="searchResultsWrap" class="search-results hidden"></div>
+
+          <!-- 目前已鎖定的座標摘要 -->
+          <div id="selectedCoordBox" class="selected-coord hidden">
+            <div class="selected-coord-text">
+              <strong id="selectedPlaceSummary">已選定位置</strong>
+              <small id="selectedLatLng"></small>
+            </div>
+            <span id="selectedSourceTag" class="source-badge"></span>
+          </div>
+        </section>
+
+        <section class="form-section">
+          <div class="field">
+            <label for="inputNote">心得筆記（選填）</label>
+            <textarea id="inputNote" rows="2" placeholder="記錄當下的風景、口感或推薦原因..."></textarea>
+          </div>
+        </section>
+
+        <div class="modal-footer">
+          <button type="button" id="btnCancelModal" class="btn-secondary">取消</button>
+          <button type="submit" id="btnSaveRecord" class="btn-primary">儲存並標記圖釘</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 本機備份與匯入彈窗 -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2 id="backupTitle">本機資料管理</h2>
+        <button type="button" class="close-btn" data-close-modal="backupModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="helper-text">
+          目前為方案 A 測試模式，所有照片與旅行紀錄皆儲存在你的瀏覽器本機資料庫（IndexedDB），不會上傳至任何第三方伺服器。
+        </p>
+        <div class="stack-actions">
+          <button type="button" id="btnExportJson" class="btn-primary">匯出所有足跡備份（.json）</button>
+          <label class="btn-secondary file-btn">
+            匯入備份檔（.json）
+            <input type="file" id="inputImportJson" accept="application/json" hidden />
+          </label>
+          <button type="button" id="btnLoadSamples" class="btn-secondary">載入台灣範例足跡（2 筆）</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Drive 雲端同步彈窗 -->
+  <div id="driveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="driveTitle">
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2 id="driveTitle">Google 帳號與 Drive 同步</h2>
+        <button type="button" class="close-btn" data-close-modal="driveModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- 帳號連線狀態區 -->
+        <div id="driveSignedOutBox" class="drive-status-card">
+          <strong>尚未登入 Google 帳號</strong>
+          <p>
+            登入後會自動在你的 Google Drive 建立 <code>IslandFootprints</code> 資料夾，將照片與足跡安全同步至雲端（僅使用最小權限 <code>drive.file</code>，無法存取你雲端裡的其他檔案）。
+          </p>
+          <button type="button" id="btnGoogleSignIn" class="btn-primary">
+            使用 Google 帳號登入並同步
+          </button>
+        </div>
+
+        <div id="driveSignedInBox" class="drive-account-card hidden">
+          <div class="drive-user-row">
+            <img id="driveUserAvatar" class="drive-avatar" src="" alt="使用者頭像" />
+            <div class="drive-user-meta">
+              <strong id="driveUserName">Google 使用者</strong>
+              <small id="driveUserEmail"></small>
+            </div>
+          </div>
+          <p id="driveLastSyncText" class="drive-sync-meta">尚未同步</p>
+          <div class="drive-action-row">
+            <button type="button" id="btnDriveSyncNow" class="btn-primary">立即雙向同步</button>
+            <button type="button" id="btnGoogleSignOut" class="btn-secondary">登出帳號</button>
+          </div>
+        </div>
+
+        <!-- 同步訊息提示 -->
+        <div id="driveFeedback" class="status-banner hidden" role="status"></div>
+
+        <!-- Google OAuth Client ID 設定區 -->
+        <div class="form-section">
+          <label class="section-label" for="inputGoogleClientId">Google OAuth Client ID（免費申請一次即可）</label>
+          <div class="inline-input-row">
+            <input
+              type="text"
+              id="inputGoogleClientId"
+              placeholder="貼上 xxx.apps.googleusercontent.com"
+              autocomplete="off"
+            />
+            <button type="button" id="btnSaveClientId" class="btn-secondary">儲存</button>
+          </div>
+        </div>
+
+        <details class="drive-guide">
+          <summary>查看免費取得 Client ID 步驟（免信用卡）</summary>
+          <ol>
+            <li>前往 Google Cloud Console 建立免費專案並啟用 <strong>Google Drive API</strong>。</li>
+            <li>在「OAuth 同意畫面」選「外部」，維持「測試中」並把自己的 Gmail 加入「測試使用者」。</li>
+            <li>在「憑證」建立「OAuth 用戶端 ID（網頁應用程式）」，於「已授權的 JavaScript 來源」加入：<code id="currentOriginCode">http://127.0.0.1:3000</code>。</li>
+            <li>複製產生的 Client ID 貼到上方欄位並按儲存，再點登入即可！</li>
+          </ol>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 通知 -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
